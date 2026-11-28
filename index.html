@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="منصة إدارية تفاعلية لإدارة انتخابات بلدية العطف 2026: البرامج التنموية، اللجان، الأفاق والتحديات، تشكيل المجلس، ومحاكاة النتائج وفق القانون الانتخابي.">
+  <title>بلدية العطف | نظام إدارة الانتخابات المحلية 2026</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <!-- الشريط الجانبي -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">ع</div>
+        <div>
+          <div class="brand-title">بلدية العطف</div>
+          <div class="brand-sub">ولاية غرداية · النظام الإداري 2026</div>
+        </div>
+      </div>
+
+      <div class="nav-label">القائمة الرئيسية</div>
+      <button class="nav-item active" data-page="dashboard"><span class="ico">🏠</span> لوحة القيادة</button>
+      <button class="nav-item" data-page="programs"><span class="ico">🏗️</span> البرامج التنموية</button>
+      <button class="nav-item" data-page="committees"><span class="ico">🧩</span> اللجان والمهام</button>
+      <button class="nav-item" data-page="vision"><span class="ico">🧭</span> الأفاق والتحديات</button>
+
+      <div class="nav-label">العملية الانتخابية</div>
+      <button class="nav-item" data-page="council"><span class="ico">🏛️</span> تشكيل المجلس <span class="pill">محاكاة</span></button>
+      <button class="nav-item" data-page="polls"><span class="ico">📊</span> استطلاع الآراء <span class="pill">تقديري</span></button>
+      <button class="nav-item" data-page="calc"><span class="ico">🧮</span> حاسبة الانتخابات المحلية</button>
+      <button class="nav-item" data-page="candidates"><span class="ico">📋</span> القوائم والمرشحون</button>
+      <button class="nav-item" data-page="law"><span class="ico">⚖️</span> الإطار القانوني</button>
+
+      <div class="nav-label">النظام</div>
+      <button class="nav-item" data-page="data"><span class="ico">⚙️</span> إدارة البيانات</button>
+
+      <div class="sidebar-foot">
+        إصدار تجريبي 1.0 · البيانات قابلة للتعديل محلياً.<br>
+        التوقعات نماذج توضيحية وليست نتائج رسمية.
+      </div>
+    </aside>
+
+    <!-- المحتوى -->
+    <div class="main">
+      <header class="topbar">
+        <button class="menu-btn" id="menu-btn" aria-label="فتح القائمة">☰</button>
+        <div class="crumb" id="crumb">الرئيسية / <strong>لوحة القيادة</strong></div>
+        <div class="topbar-spacer"></div>
+        <span class="top-chip"><span class="dot warn"></span> الاقتراع: 28 نوفمبر 2026</span>
+        <button class="icon-btn" id="theme-btn" title="تبديل المظهر" aria-label="تبديل المظهر">☾</button>
+      </header>
+
+      <main class="page" id="page-dashboard"></main>
+      <main class="page" id="page-programs" hidden></main>
+      <main class="page" id="page-committees" hidden></main>
+      <main class="page" id="page-vision" hidden></main>
+      <main class="page" id="page-council" hidden></main>
+      <main class="page" id="page-polls" hidden></main>
+      <main class="page" id="page-calc" hidden></main>
+      <main class="page" id="page-candidates" hidden></main>
+      <main class="page" id="page-law" hidden></main>
+      <main class="page" id="page-data" hidden></main>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal" hidden></div>
+  <div class="toast" id="toast"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
