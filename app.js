@@ -6,9 +6,9 @@
   "use strict";
 
   var KEY = "atteuf_elections_2026_state_v1";
-  var ADMIN_HASH_KEY = "atteuf_admin_hash_v2";
-  var ADMIN_READY_KEY = "atteuf_admin_ready_v2";
-  var OLD_ADMIN_CODE_KEY = "atteuf_admin_code";
+  /* بيانات الدخول الثابتة للأدمن: البريد مطلوب، والرقم السري مخزّن كتجزئة SHA-256 */
+  var ADMIN_EMAIL = "biohadji@gmail.com";
+  var ADMIN_PASS_HASH = "3a01a28237148b65a1e71cd73caedc8dd7ae884e181aa1586bf92bcbe6865152";
   var LOGIN_FAIL_KEY = "atteuf_login_fails_v2";
   var LOGIN_LOCK_KEY = "atteuf_login_lock_v2";
   var ROLE_KEY = "atteuf_role";
@@ -259,52 +259,18 @@
     syncRoleUI();
     go(ui.page);
   }
-  function storeAdminHash(code) {
-    try {
-      localStorage.setItem(ADMIN_HASH_KEY, hashAdminCode(code));
-      localStorage.setItem(ADMIN_READY_KEY, "1");
-      localStorage.removeItem(OLD_ADMIN_CODE_KEY);
-    } catch (e) {}
-  }
-  function generateAdminCode() {
-    var n = 0;
-    try {
-      if (window.crypto && window.crypto.getRandomValues) {
-        var buf = new Uint32Array(1);
-        window.crypto.getRandomValues(buf);
-        n = buf[0];
-      } else n = Math.floor(Math.random() * 4294967295);
-    } catch (e) { n = Math.floor(Math.random() * 4294967295); }
-    var code = ("000000" + (n % 1000000)).slice(-6);
-    storeAdminHash(code);
-    clearLoginFails();
-    return code;
-  }
-  function ensureAdminCode() {
-    var hash = "", old = "";
-    try {
-      hash = localStorage.getItem(ADMIN_HASH_KEY) || "";
-      old = localStorage.getItem(OLD_ADMIN_CODE_KEY) || "";
-    } catch (e) {}
-    if (hash && old) { try { localStorage.removeItem(OLD_ADMIN_CODE_KEY); } catch (e) {} }
-    if (hash) return { code: null, fresh: false, migrated: false };
-    if (old) {
-      storeAdminHash(old);
-      return { code: old, fresh: false, migrated: true };
-    }
-    return { code: generateAdminCode(), fresh: true, migrated: false };
-  }
-  function verifyAdminCode(entered) {
-    var code = String(entered || "").trim();
-    if (!/^\d{6}$/.test(code)) return false;
-    var stored = "";
-    try { stored = localStorage.getItem(ADMIN_HASH_KEY) || ""; } catch (e) {}
-    if (!stored) return false;
-    var actual = hashAdminCode(code);
-    if (actual.length !== stored.length) return false;
+  function equalHash(a, b) {
+    if (a.length !== b.length) return false;
     var diff = 0;
-    for (var i = 0; i < actual.length; i++) diff |= (actual.charCodeAt(i) ^ stored.charCodeAt(i));
+    for (var i = 0; i < a.length; i++) diff |= (a.charCodeAt(i) ^ b.charCodeAt(i));
     return diff === 0;
+  }
+  function verifyAdminCredentials(email, code) {
+    var enteredEmail = String(email || "").trim().toLowerCase();
+    var enteredCode = String(code || "").trim();
+    if (enteredEmail !== ADMIN_EMAIL.toLowerCase()) return false;
+    if (!/^\d{6}$/.test(enteredCode)) return false;
+    return equalHash(hashAdminCode(enteredCode), ADMIN_PASS_HASH);
   }
   function getFailCount() {
     var n = 0;
@@ -332,20 +298,7 @@
       toast("محاولات فاشلة كثيرة؛ القفل 15 دقيقة");
       return;
     }
-    toast("الرقم السري غير صحيح (" + (5 - n) + " محاولات متبقية)");
-  }
-  function showAdminCode(code, kind) {
-    var title = kind === "fresh" ? "تم توليد الرقم السري للأدمن" :
-      kind === "migrated" ? "تم تحديث حماية الرقم السري" : "الرقم السري للأدمن";
-    var note = kind === "migrated" ?
-      "رقمك السري السابق ما زال صالحاً؛ نُقل إلى تخزين مشفّر. احفظه في مكان آمن." :
-      "احفظ هذا الرقم في مكان آمن؛ يُطلب عند الدخول كأدمن. يمكنك توليد رقم جديد من وضع الأدمن.";
-    var back = $("#modal");
-    back.innerHTML = '<div class="modal"><h3>' + title + "</h3>" +
-      '<p class="disclaimer">' + note + "</p>" +
-      '<div class="big-code">' + esc(code) + '</div>' +
-      '<div class="modal-foot"><button class="btn primary" data-modal="ok">تم الحفظ</button></div></div>';
-    back.hidden = false;
+    toast("بيانات الدخول غير صحيحة (" + (5 - n) + " محاولات متبقية)");
   }
   function askAdminLogin() {
     var sec = remainingLockSeconds();
@@ -354,21 +307,14 @@
       return;
     }
     openModal("الدخول كأدمن", [
-      { key: "code", label: "الرقم السري الخاص بالأدمن (6 أرقام)", type: "password" }
+      { key: "email", label: "البريد الإلكتروني للأدمن", type: "email", value: "" },
+      { key: "code", label: "الرقم السري (6 أرقام)", type: "password" }
     ], function (d) {
-      if (verifyAdminCode(d.code)) {
+      if (verifyAdminCredentials(d.email, d.code)) {
         clearLoginFails();
         setRole("admin");
         toast("مرحباً بك في وضع الأدمن");
       } else registerLoginFailure();
-    });
-  }
-  function regenerateAdminCode() {
-    if (!isAdmin()) { toast("هذا الإجراء للأدمن فقط"); return; }
-    confirmBox("توليد رقم سري جديد للأدمن؟ الرقم الحالي سيتوقف عن العمل.", function () {
-      var code = generateAdminCode();
-      showAdminCode(code, "fresh");
-      toast("تم توليد رقم سري جديد");
     });
   }
 
@@ -1284,7 +1230,7 @@
       localStorage.setItem("atteuf_theme", next);
       this.textContent = next === "light" ? "☀" : "☾";
     });
-    var adminBtn = $("#admin-btn"), visitorBtn = $("#visitor-btn"), regenBtn = $("#regen-code-btn");
+    var adminBtn = $("#admin-btn"), visitorBtn = $("#visitor-btn");
     if (adminBtn) adminBtn.addEventListener("click", function () {
       if (isAdmin()) { toast("أنت في وضع الأدمن بالفعل"); return; }
       askAdminLogin();
@@ -1293,7 +1239,6 @@
       setRole("visitor");
       toast("تم التبديل إلى وضع الزوار");
     });
-    if (regenBtn) regenBtn.addEventListener("click", regenerateAdminCode);
     $("#menu-btn").addEventListener("click", function () { $("#sidebar").classList.toggle("open"); });
     $("#modal").addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
     document.addEventListener("keydown", function (e) {
@@ -1315,7 +1260,11 @@
     try { savedRole = sessionStorage.getItem(ROLE_KEY) || "visitor"; } catch (e) {}
     ui.role = savedRole === "admin" ? "admin" : "visitor";
     if (!isAdmin() && ADMIN_PAGES.indexOf(ui.page) >= 0) ui.page = "council";
-    var codeInfo = ensureAdminCode();
+    try {
+      localStorage.removeItem("atteuf_admin_hash_v2");
+      localStorage.removeItem("atteuf_admin_ready_v2");
+      localStorage.removeItem("atteuf_admin_code");
+    } catch (e) {}
     var saved = "";
     try { saved = localStorage.getItem(KEY) || ""; } catch (e) {}
     state = loadState(saved);
@@ -1325,7 +1274,6 @@
     bind();
     renderAll();
     syncRoleUI();
-    if (codeInfo.code) showAdminCode(codeInfo.code, codeInfo.migrated ? "migrated" : "fresh");
   }
 
   document.addEventListener("DOMContentLoaded", init);

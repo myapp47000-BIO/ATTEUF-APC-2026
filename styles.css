@@ -267,12 +267,6 @@ html[data-theme="light"] .countdown { background: rgba(255,255,255,.65); }
 .btn.role.active { outline: 2px solid var(--accent); outline-offset: 1px; color: var(--accent-2); border-color: rgba(31,157,118,.5); }
 body.visitor .admin-only { display: none !important; }
 
-.big-code {
-  font-size: 28px; font-weight: 800; letter-spacing: 7px; text-align: center;
-  direction: ltr; padding: 14px; margin: 14px 0;
-  border: 1px dashed var(--line); border-radius: 10px; background: var(--bg-2);
-}
-
 .input, .select, textarea.input {
   width: 100%; background: var(--bg-2); color: var(--text);
   border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px;
