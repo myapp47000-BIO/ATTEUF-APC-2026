@@ -6,11 +6,21 @@
   "use strict";
 
   var KEY = "atteuf_elections_2026_state_v1";
+  var ADMIN_HASH_KEY = "atteuf_admin_hash_v2";
+  var ADMIN_READY_KEY = "atteuf_admin_ready_v2";
+  var OLD_ADMIN_CODE_KEY = "atteuf_admin_code";
+  var LOGIN_FAIL_KEY = "atteuf_login_fails_v2";
+  var LOGIN_LOCK_KEY = "atteuf_login_lock_v2";
+  var ROLE_KEY = "atteuf_role";
+  var ADMIN_PAGES = ["dashboard", "data"];
+  var ADMIN_ACTIONS = ["add-program", "progress-plus", "progress-minus", "delete-program",
+    "add-task", "toggle-task", "delete-task", "add-candidate", "delete-candidate", "export", "reset"];
   /* القائمتان الواردتان في الوثائق المرفقة فقط تدخلان محاكاة السيناريو */
   var POLL_IDS = ["wafaa", "fln"];
   var state;
   var ui = {
     page: "dashboard",
+    role: "visitor",
     programSector: "الكل",
     programQuery: "",
     taskFilter: "الكل",
@@ -30,28 +40,132 @@
       .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  /* SHA-256 بصيغة نصية ثابتة (بدون اعتماد على Secure Contexts)، لتخزين رمز الأدمن مشفّراً */
+  var SHA_K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  function rotr(x, n) { return ((x >>> n) | (x << (32 - n))) >>> 0; }
+  function sha256(text) {
+    var msg = String(text), bytes = [], i, c, t;
+    for (i = 0; i < msg.length; i++) {
+      c = msg.charCodeAt(i);
+      if (c < 0x80) bytes.push(c);
+      else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    var bits = bytes.length * 8, hi = Math.floor(bits / 4294967296), lo = bits >>> 0;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    bytes.push((hi >>> 24) & 255, (hi >>> 16) & 255, (hi >>> 8) & 255, hi & 255,
+      (lo >>> 24) & 255, (lo >>> 16) & 255, (lo >>> 8) & 255, lo & 255);
+    var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    var w = new Array(64), off, a, b, cc, d, e, f, g, h, s0, s1, t1, t2, ch, maj;
+    for (off = 0; off < bytes.length; off += 64) {
+      for (t = 0; t < 16; t++) {
+        w[t] = ((bytes[off + t * 4] << 24) | (bytes[off + t * 4 + 1] << 16) |
+          (bytes[off + t * 4 + 2] << 8) | bytes[off + t * 4 + 3]) >>> 0;
+      }
+      for (t = 16; t < 64; t++) {
+        s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+        s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+        w[t] = (w[t - 16] + s0 + w[t - 7] + s1) >>> 0;
+      }
+      a = H[0]; b = H[1]; cc = H[2]; d = H[3]; e = H[4]; f = H[5]; g = H[6]; h = H[7];
+      for (t = 0; t < 64; t++) {
+        s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        ch = (e & f) ^ (~e & g);
+        t1 = (h + s1 + ch + SHA_K[t] + w[t]) >>> 0;
+        s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        maj = (a & b) ^ (a & cc) ^ (b & cc);
+        t2 = (s0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0;
+        d = cc; cc = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + cc) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    return H.map(function (x) { return ("00000000" + x.toString(16)).slice(-8); }).join("");
+  }
+  function hashAdminCode(code) { return sha256("atteuf-admin-v2|" + String(code).trim()); }
+
+  /* تنظيف بيانات JSON المستوردة: منع المفاتيح الخطرة وحماية من الإدخال الضخم/المتعمق */
+  var BAD_KEYS = { __proto__: 1, constructor: 1, prototype: 1 };
+  function sanitizeTree(value, depth) {
+    if (depth > 8) throw new Error("depth");
+    if (typeof value === "string") {
+      if (value.length > 5000) throw new Error("string");
+      return value;
+    }
+    if (typeof value === "number") return isFinite(value) ? value : 0;
+    if (typeof value === "boolean" || value === null) return value;
+    if (Array.isArray(value)) {
+      if (value.length > 2000) throw new Error("array");
+      return value.map(function (x) { return sanitizeTree(x, depth + 1); });
+    }
+    if (value && typeof value === "object") {
+      var out = {}, keys = Object.keys(value);
+      if (keys.length > 500) throw new Error("keys");
+      keys.forEach(function (k) {
+        if (BAD_KEYS[k]) return;
+        out[k] = sanitizeTree(value[k], depth + 1);
+      });
+      return out;
+    }
+    return null;
+  }
+  function safeParseState(text) {
+    if (typeof text !== "string" || text.length > 2 * 1024 * 1024) throw new Error("size");
+    var obj = sanitizeTree(JSON.parse(text), 0);
+    if (!obj || !obj.meta || typeof obj.meta !== "object") throw new Error("shape");
+    if (!Array.isArray(obj.lists) || !obj.lists.length) throw new Error("shape");
+    var listsOk = obj.lists.every(function (l) {
+      return l && typeof l === "object" && Array.isArray(l.candidates);
+    });
+    if (!listsOk) throw new Error("shape");
+    if (!Array.isArray(obj.pollScenarios) || !obj.pollScenarios.length) throw new Error("shape");
+    if (!isFinite(Number(obj.meta.seats))) throw new Error("shape");
+    return obj;
+  }
+  function loadState(text) {
+    try { return safeParseState(text); }
+    catch (e) { return clone(window.MUNI_DATA); }
+  }
+
   function num(n, d) { return Number(n || 0).toLocaleString("ar-DZ", { maximumFractionDigits: d == null ? 0 : d }); }
   function pct(n, d) { return num(n, d == null ? 1 : d) + "٪"; }
   function listById(id) { return state.lists.find(function (l) { return l.id === id; }); }
   function pollLists() { return POLL_IDS.map(listById).filter(Boolean); }
-  /* استبعاد أي قوائم إضافية من بيانات السيناريو، وإعادة ضبط النسب إلى 100٪ */
+  /* استبعاد أي قوائم إضافية؛ نسبة كل قائمة محصورة بين 20 و80 ومجموعهما 100 */
   function cleanPollShares(shares) {
-    var out = (shares || []).filter(function (s) { return POLL_IDS.indexOf(s.list) >= 0; })
-      .map(function (s) { return { list: s.list, value: Math.max(0, Number(s.value) || 0) }; });
-    POLL_IDS.forEach(function (id) {
-      if (!out.some(function (s) { return s.list === id; })) out.push({ list: id, value: 0 });
+    var vals = { wafaa: 50, fln: 50 };
+    (shares || []).forEach(function (s) {
+      if (POLL_IDS.indexOf(s.list) >= 0) {
+        vals[s.list] = Math.min(80, Math.max(20, Number(s.value) || 0));
+      }
     });
-    return normalizeShares(out);
+    var wafaa = vals.wafaa;
+    return [
+      { list: "wafaa", value: wafaa },
+      { list: "fln", value: 100 - wafaa }
+    ];
   }
   /* توحيد البيانات المحفوظة قديماً مع التعديلات الحالية */
   function cleanData() {
     if (!state.meta) state.meta = clone(window.MUNI_DATA.meta);
-    if (!state.meta.seats || Number(state.meta.seats) === 19) state.meta.seats = 16;
-    if (!state.meta.seatNote || state.meta.seatNote.indexOf("19 مقعداً") >= 0) {
+    if (!state.meta.seats || Number(state.meta.seats) === 16) state.meta.seats = 19;
+    if (!state.meta.seatNote || state.meta.seatNote.indexOf("مجموع المقاعد الموزعة") < 0) {
       state.meta.seatNote = clone(window.MUNI_DATA.meta).seatNote;
     }
     if (state.lawCards) state.lawCards.forEach(function (c) {
-      if (c.n === "06" && c.text.indexOf("19 من 20,001") >= 0) {
+      if (c.n === "06" && c.text.indexOf("مجموع المقاعد الموزعة") < 0) {
         var def = window.MUNI_DATA.lawCards.find(function (x) { return x.n === "06"; });
         if (def) c.text = def.text;
       }
@@ -128,6 +242,134 @@
   }
   function confirmBox(msg, onYes) {
     if (window.confirm(msg)) onYes();
+  }
+
+  /* ---------------- الأدمن والزوار ---------------- */
+  function isAdmin() { return ui.role === "admin"; }
+  function syncRoleUI() {
+    document.body.classList.toggle("visitor", !isAdmin());
+    var a = $("#admin-btn"), v = $("#visitor-btn");
+    if (a) a.classList.toggle("active", isAdmin());
+    if (v) v.classList.toggle("active", !isAdmin());
+  }
+  function setRole(role) {
+    ui.role = role === "admin" ? "admin" : "visitor";
+    try { sessionStorage.setItem(ROLE_KEY, ui.role); } catch (e) {}
+    if (!isAdmin() && ADMIN_PAGES.indexOf(ui.page) >= 0) ui.page = "council";
+    syncRoleUI();
+    go(ui.page);
+  }
+  function storeAdminHash(code) {
+    try {
+      localStorage.setItem(ADMIN_HASH_KEY, hashAdminCode(code));
+      localStorage.setItem(ADMIN_READY_KEY, "1");
+      localStorage.removeItem(OLD_ADMIN_CODE_KEY);
+    } catch (e) {}
+  }
+  function generateAdminCode() {
+    var n = 0;
+    try {
+      if (window.crypto && window.crypto.getRandomValues) {
+        var buf = new Uint32Array(1);
+        window.crypto.getRandomValues(buf);
+        n = buf[0];
+      } else n = Math.floor(Math.random() * 4294967295);
+    } catch (e) { n = Math.floor(Math.random() * 4294967295); }
+    var code = ("000000" + (n % 1000000)).slice(-6);
+    storeAdminHash(code);
+    clearLoginFails();
+    return code;
+  }
+  function ensureAdminCode() {
+    var hash = "", old = "";
+    try {
+      hash = localStorage.getItem(ADMIN_HASH_KEY) || "";
+      old = localStorage.getItem(OLD_ADMIN_CODE_KEY) || "";
+    } catch (e) {}
+    if (hash && old) { try { localStorage.removeItem(OLD_ADMIN_CODE_KEY); } catch (e) {} }
+    if (hash) return { code: null, fresh: false, migrated: false };
+    if (old) {
+      storeAdminHash(old);
+      return { code: old, fresh: false, migrated: true };
+    }
+    return { code: generateAdminCode(), fresh: true, migrated: false };
+  }
+  function verifyAdminCode(entered) {
+    var code = String(entered || "").trim();
+    if (!/^\d{6}$/.test(code)) return false;
+    var stored = "";
+    try { stored = localStorage.getItem(ADMIN_HASH_KEY) || ""; } catch (e) {}
+    if (!stored) return false;
+    var actual = hashAdminCode(code);
+    if (actual.length !== stored.length) return false;
+    var diff = 0;
+    for (var i = 0; i < actual.length; i++) diff |= (actual.charCodeAt(i) ^ stored.charCodeAt(i));
+    return diff === 0;
+  }
+  function getFailCount() {
+    var n = 0;
+    try { n = parseInt(localStorage.getItem(LOGIN_FAIL_KEY) || "0", 10) || 0; } catch (e) {}
+    return n < 0 ? 0 : n;
+  }
+  function setFailCount(n) { try { localStorage.setItem(LOGIN_FAIL_KEY, String(n)); } catch (e) {} }
+  function clearLoginFails() {
+    try { localStorage.removeItem(LOGIN_FAIL_KEY); localStorage.removeItem(LOGIN_LOCK_KEY); } catch (e) {}
+  }
+  function lockUntil() {
+    var t = 0;
+    try { t = parseInt(localStorage.getItem(LOGIN_LOCK_KEY) || "0", 10) || 0; } catch (e) {}
+    if (t && t > Date.now()) return t;
+    if (t) { try { localStorage.removeItem(LOGIN_LOCK_KEY); } catch (e) {} }
+    return 0;
+  }
+  function remainingLockSeconds() { var t = lockUntil(); return t ? Math.ceil((t - Date.now()) / 1000) : 0; }
+  function registerLoginFailure() {
+    var n = getFailCount() + 1;
+    setFailCount(n);
+    if (n >= 5) {
+      try { localStorage.setItem(LOGIN_LOCK_KEY, String(Date.now() + 15 * 60 * 1000)); } catch (e) {}
+      setFailCount(0);
+      toast("محاولات فاشلة كثيرة؛ القفل 15 دقيقة");
+      return;
+    }
+    toast("الرقم السري غير صحيح (" + (5 - n) + " محاولات متبقية)");
+  }
+  function showAdminCode(code, kind) {
+    var title = kind === "fresh" ? "تم توليد الرقم السري للأدمن" :
+      kind === "migrated" ? "تم تحديث حماية الرقم السري" : "الرقم السري للأدمن";
+    var note = kind === "migrated" ?
+      "رقمك السري السابق ما زال صالحاً؛ نُقل إلى تخزين مشفّر. احفظه في مكان آمن." :
+      "احفظ هذا الرقم في مكان آمن؛ يُطلب عند الدخول كأدمن. يمكنك توليد رقم جديد من وضع الأدمن.";
+    var back = $("#modal");
+    back.innerHTML = '<div class="modal"><h3>' + title + "</h3>" +
+      '<p class="disclaimer">' + note + "</p>" +
+      '<div class="big-code">' + esc(code) + '</div>' +
+      '<div class="modal-foot"><button class="btn primary" data-modal="ok">تم الحفظ</button></div></div>';
+    back.hidden = false;
+  }
+  function askAdminLogin() {
+    var sec = remainingLockSeconds();
+    if (sec > 0) {
+      toast("الدخول مغلق مؤقتاً؛ أعد المحاولة بعد " + Math.ceil(sec / 60) + " دقيقة");
+      return;
+    }
+    openModal("الدخول كأدمن", [
+      { key: "code", label: "الرقم السري الخاص بالأدمن (6 أرقام)", type: "password" }
+    ], function (d) {
+      if (verifyAdminCode(d.code)) {
+        clearLoginFails();
+        setRole("admin");
+        toast("مرحباً بك في وضع الأدمن");
+      } else registerLoginFailure();
+    });
+  }
+  function regenerateAdminCode() {
+    if (!isAdmin()) { toast("هذا الإجراء للأدمن فقط"); return; }
+    confirmBox("توليد رقم سري جديد للأدمن؟ الرقم الحالي سيتوقف عن العمل.", function () {
+      var code = generateAdminCode();
+      showAdminCode(code, "fresh");
+      toast("تم توليد رقم سري جديد");
+    });
   }
 
   /* ---------------- electoral engine ---------------- */
@@ -375,7 +617,7 @@
       "</div>" +
       '<div class="toolbar">' +
         '<input class="input search" id="program-search" placeholder="ابحث في البرامج..." value="' + esc(ui.programQuery) + '">' +
-        '<button class="btn sm primary" data-action="add-program">+ برنامج جديد</button>' +
+        '<button class="btn sm primary admin-only" data-action="add-program">+ برنامج جديد</button>' +
       "</div>" +
       '<div class="toolbar">' + sectors.map(function (s) {
         return '<button class="chip click ' + (ui.programSector === s ? "active" : "") + '" data-sector="' + esc(s) + '">' + esc(s) + "</button>";
@@ -392,7 +634,7 @@
           '<div class="inline-actions" style="margin-top:12px">' +
             '<button class="btn sm" data-action="progress-minus" data-id="' + esc(p.id) + '">−</button>' +
             '<button class="btn sm" data-action="progress-plus" data-id="' + esc(p.id) + '">+</button>' +
-            '<button class="btn sm danger" data-action="delete-program" data-id="' + esc(p.id) + '">حذف</button>' +
+            '<button class="btn sm danger admin-only" data-action="delete-program" data-id="' + esc(p.id) + '">حذف</button>' +
           "</div></div>";
       }).join("") + "</div>" : '<div class="card empty">لا توجد برامج مطابقة للبحث.</div>');
   }
@@ -420,7 +662,7 @@
       '<div class="toolbar">' + ["الكل", "جارية", "مجدولة", "منجزة", "متأخرة"].map(function (f) {
         return '<button class="chip click ' + (ui.taskFilter === f ? "active" : "") + '" data-task-filter="' + f + '">' + f + "</button>";
       }).join("") +
-      '<span class="spacer" style="flex:1"></span><button class="btn sm primary" data-action="add-task">+ مهمة</button></div>' +
+      '<span class="spacer" style="flex:1"></span><button class="btn sm primary admin-only" data-action="add-task">+ مهمة</button></div>' +
       '<div class="card flat">' + (tasks.length ? tasks.map(function (t) {
         var done = t.status === "منجزة";
         return '<div class="task ' + (done ? "done" : "") + '">' +
@@ -429,7 +671,7 @@
           '<div class="t-meta"><span>' + esc(t.committee) + "</span>" +
             '<span class="chip ' + (t.priority === "عالية" ? "bad" : t.priority === "متوسطة" ? "warn" : "") + '">' + esc(t.priority) + "</span>" +
             statusChip(t.status) + "<span class=\"mono\">" + esc(t.due) + "</span></div></div>" +
-          '<button class="btn sm danger" data-action="delete-task" data-id="' + esc(t.id) + '">حذف</button>' +
+          '<button class="btn sm danger admin-only" data-action="delete-task" data-id="' + esc(t.id) + '">حذف</button>' +
           "</div>";
       }).join("") : '<div class="empty">لا توجد مهام بهذه الحالة.</div>') + "</div>";
   }
@@ -487,9 +729,10 @@
             var l = listById(s.list);
             return '<div class="slider-row"><div class="s-top"><span><i class="swatch" style="background:' + esc(l.color) + '"></i>' +
               esc(l.short) + '</span><b class="mono">' + s.value + "٪</b></div>" +
-              '<input type="range" min="0" max="100" value="' + s.value + '" data-share="' + esc(s.list) + '"></div>';
+              '<input type="range" min="20" max="80" value="' + s.value + '" data-share="' + esc(s.list) + '"></div>';
           }).join("") +
           '<div class="prog-meta" style="margin-top:10px"><span>عدد الأصوات المعياري</span><b class="mono">' + num(res.total) + "</b></div>" +
+          '<div class="prog-meta"><span>الحد الأقصى لكل قائمة</span><b class="mono">80٪ (الأدنى 20٪)</b></div>' +
         "</div>" +
         '<div class="card"><div class="card-head"><div class="card-icon">🧮</div><h3>نتيجة توزيع المقاعد</h3></div>' +
           '<div class="chart-box"><div class="donut-wrap">' +
@@ -749,7 +992,7 @@
       '<div class="grid g2">' +
         '<div class="card"><h3 style="margin:0 0 12px">معطيات الحساب</h3>' +
           '<div class="field"><label>عدد مقاعد المجلس</label><select class="select" id="seat-select">' +
-            [13, 15, 16, 19, 23, 33, 43].map(function (v) {
+            [13, 15, 19, 23, 33, 43].map(function (v) {
               return '<option value="' + v + '" ' + (Number(state.meta.seats) === v ? "selected" : "") + ">" + v + " مقعداً</option>";
             }).join("") + "</select></div>" +
           '<div class="field"><label>نسبة العتبة (٪)</label><select class="select" id="threshold-select">' +
@@ -770,23 +1013,23 @@
         '<p class="page-desc">تعديل البيانات وحفظها محلياً في المتصفح، مع إمكانية التصدير والاستيراد بصيغة JSON.</p></div>' +
       noteBox("info", "تُحفظ التعديلات في هذا المتصفح فقط (localStorage). استخدم «تصدير البيانات» لنسخة احتياطية قبل مسح ذاكرة المتصفح.") +
       '<div class="toolbar">' +
-        '<button class="btn primary" data-action="export">⬇ تصدير البيانات</button>' +
-        '<label class="btn">⬆ استيراد بيانات<input type="file" id="import-file" accept="application/json" hidden></label>' +
-        '<button class="btn danger" data-action="reset">↺ استعادة البيانات الأصلية</button>' +
+        '<button class="btn primary admin-only" data-action="export">⬇ تصدير البيانات</button>' +
+        '<label class="btn admin-only">⬆ استيراد بيانات<input type="file" id="import-file" accept="application/json" hidden></label>' +
+        '<button class="btn danger admin-only" data-action="reset">↺ استعادة البيانات الأصلية</button>' +
       "</div>" +
       '<div class="section-title">تحرير القوائم والمترشحين</div>' +
       '<div class="card"><div class="toolbar">' +
         '<select class="select" id="edit-list-select" style="max-width:300px">' + state.lists.map(function (l) {
           return '<option value="' + esc(l.id) + '" ' + (ui.editList === l.id ? "selected" : "") + ">" + esc(l.name) + "</option>";
         }).join("") + "</select>" +
-        '<button class="btn sm primary" data-action="add-candidate">+ مترشح</button>' +
+        '<button class="btn sm primary admin-only" data-action="add-candidate">+ مترشح</button>' +
       "</div>" +
       '<div class="table-wrap"><table><thead><tr><th>#</th><th>الاسم</th><th>المهنة</th><th>⚠</th><th></th></tr></thead><tbody>' +
         listById(ui.editList).candidates.map(function (c, i) {
           return "<tr><td>" + c.n + '</td><td><input class="input" data-edit-candidate="' + i + '" data-field="name" value="' + esc(c.name) + '"></td>' +
             '<td><input class="input" data-edit-candidate="' + i + '" data-field="job" value="' + esc(c.job) + '"></td>' +
             '<td><input type="checkbox" ' + (c.uncertain ? "checked" : "") + ' data-edit-uncertain="' + i + '"></td>' +
-            '<td><button class="btn sm danger" data-action="delete-candidate" data-index="' + i + '">حذف</button></td></tr>';
+            '<td><button class="btn sm danger admin-only" data-action="delete-candidate" data-index="' + i + '">حذف</button></td></tr>';
         }).join("") + "</tbody></table></div></div>" +
 
       '<div class="section-title">ملاحظات المنصة</div>' +
@@ -820,7 +1063,9 @@
 
   /* ---------------- events ---------------- */
   function go(page) {
+    if (!isAdmin() && ADMIN_PAGES.indexOf(page) >= 0) page = "council";
     ui.page = page;
+    syncRoleUI();
     $$(".nav-item").forEach(function (n) { n.classList.toggle("active", n.getAttribute("data-page") === page); });
     $$(".page").forEach(function (p) { p.hidden = p.id !== "page-" + page; });
     var titles = {
@@ -855,6 +1100,7 @@
       }
       var a = t.getAttribute("data-action");
       if (!a) return;
+      if (ADMIN_ACTIONS.indexOf(a) >= 0 && !isAdmin()) { toast("هذا الإجراء للأدمن فقط"); return; }
       var id = t.getAttribute("data-id");
 
       switch (a) {
@@ -928,13 +1174,16 @@
           (function () {
             var v = calcValues();
             if (!v.listSum) { toast("أدخل أصوات القوائم أولاً"); return; }
-            ui.pollShares = normalizeShares([
-              { list: "wafaa", value: v.shares.wafaa },
-              { list: "fln", value: v.shares.fln }
-            ]);
+            var rawW = v.shares.wafaa;
+            var clamped = rawW < 20 || rawW > 80;
+            var w = Math.min(80, Math.max(20, rawW));
+            ui.pollShares = [
+              { list: "wafaa", value: w },
+              { list: "fln", value: 100 - w }
+            ];
             ui.pollScenario = "custom";
             renderCouncil(); renderPolls(); go("council");
-            toast("تم اعتماد الأرقام في محاكاة المجلس");
+            toast(clamped ? "تم الضبط إلى حدود التحكم 20–80٪" : "تم اعتماد الأرقام في محاكاة المجلس");
           })();
           break;
         case "export":
@@ -964,12 +1213,18 @@
       if (el.id === "program-search") { ui.programQuery = el.value; renderPrograms(); $("#program-search").focus(); }
       else if (el.id === "candidate-search") { ui.candidateQuery = el.value; renderCandidates(); $("#candidate-search").focus(); }
       else if (el.hasAttribute("data-share")) {
+        var sid = el.getAttribute("data-share");
+        var sval = Math.min(80, Math.max(20, Number(el.value) || 0));
+        var otherId = sid === "wafaa" ? "fln" : "wafaa";
         ui.pollShares = ui.pollShares || cleanPollShares(state.pollScenarios[0].shares);
-        ui.pollShares.forEach(function (s) { if (s.list === el.getAttribute("data-share")) s.value = Number(el.value); });
+        ui.pollShares.forEach(function (s) {
+          if (s.list === sid) s.value = sval;
+          else if (s.list === otherId) s.value = 100 - sval;
+        });
         ui.pollScenario = "custom";
         var pos = el.selectionStart;
         renderCouncil(); renderPolls();
-        var fresh = $('[data-share="' + el.getAttribute("data-share") + '"]');
+        var fresh = $('[data-share="' + sid + '"]');
         if (fresh) { fresh.focus(); try { fresh.setSelectionRange(pos, pos); } catch (err) {} }
       } else if (el.hasAttribute("data-calc")) {
         var calcKey = el.getAttribute("data-calc");
@@ -1002,17 +1257,22 @@
       else if (el.id === "threshold-select") { state.meta.threshold = Number(el.value); save(); renderCouncil(); renderPolls(); toast("تم تحديث العتبة"); }
       else if (el.id === "import-file") {
         var f = el.files && el.files[0];
+        el.value = "";
         if (!f) return;
+        if (!isAdmin()) { toast("هذا الإجراء للأدمن فقط"); return; }
+        if (f.size > 2 * 1024 * 1024) { toast("الملف كبير جداً (الحد 2 ميغابايت)"); return; }
         var reader = new FileReader();
         reader.onload = function () {
           try {
-            var obj = JSON.parse(reader.result);
-            if (!obj.meta || !obj.lists) throw new Error("bad");
-            state = obj; cleanData();
-            ui.pollShares = cleanPollShares(state.pollScenarios[0].shares);
-            save(); renderAll(); toast("تم استيراد البيانات");
-          } catch (err) { toast("تعذر قراءة الملف"); }
+            var obj = safeParseState(String(reader.result));
+            confirmBox("سيستبدل الاستيراد البيانات المحفوظة حالياً. متابعة؟", function () {
+              state = obj; cleanData();
+              ui.pollShares = cleanPollShares(state.pollScenarios[0].shares);
+              save(); renderAll(); toast("تم استيراد البيانات");
+            });
+          } catch (err) { toast("الملف غير صالح أو يحتوي بيانات غير آمنة"); }
         };
+        reader.onerror = function () { toast("تعذر قراءة الملف"); };
         reader.readAsText(f);
       }
     });
@@ -1024,6 +1284,16 @@
       localStorage.setItem("atteuf_theme", next);
       this.textContent = next === "light" ? "☀" : "☾";
     });
+    var adminBtn = $("#admin-btn"), visitorBtn = $("#visitor-btn"), regenBtn = $("#regen-code-btn");
+    if (adminBtn) adminBtn.addEventListener("click", function () {
+      if (isAdmin()) { toast("أنت في وضع الأدمن بالفعل"); return; }
+      askAdminLogin();
+    });
+    if (visitorBtn) visitorBtn.addEventListener("click", function () {
+      setRole("visitor");
+      toast("تم التبديل إلى وضع الزوار");
+    });
+    if (regenBtn) regenBtn.addEventListener("click", regenerateAdminCode);
     $("#menu-btn").addEventListener("click", function () { $("#sidebar").classList.toggle("open"); });
     $("#modal").addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
     document.addEventListener("keydown", function (e) {
@@ -1041,16 +1311,21 @@
     var theme = localStorage.getItem("atteuf_theme") || "dark";
     document.documentElement.setAttribute("data-theme", theme);
     $("#theme-btn").textContent = theme === "light" ? "☀" : "☾";
-    try {
-      var saved = localStorage.getItem(KEY);
-      state = saved ? JSON.parse(saved) : clone(window.MUNI_DATA);
-      if (!state.meta || !state.lists) state = clone(window.MUNI_DATA);
-    } catch (e) { state = clone(window.MUNI_DATA); }
+    var savedRole = "visitor";
+    try { savedRole = sessionStorage.getItem(ROLE_KEY) || "visitor"; } catch (e) {}
+    ui.role = savedRole === "admin" ? "admin" : "visitor";
+    if (!isAdmin() && ADMIN_PAGES.indexOf(ui.page) >= 0) ui.page = "council";
+    var codeInfo = ensureAdminCode();
+    var saved = "";
+    try { saved = localStorage.getItem(KEY) || ""; } catch (e) {}
+    state = loadState(saved);
     cleanData();
     save();
     ui.pollShares = cleanPollShares(state.pollScenarios[0].shares);
     bind();
     renderAll();
+    syncRoleUI();
+    if (codeInfo.code) showAdminCode(codeInfo.code, codeInfo.migrated ? "migrated" : "fresh");
   }
 
   document.addEventListener("DOMContentLoaded", init);

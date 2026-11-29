@@ -264,6 +264,14 @@ html[data-theme="light"] .countdown { background: rgba(255,255,255,.65); }
 .btn.gold { background: rgba(217,164,65,.16); color: var(--gold); border-color: rgba(217,164,65,.35); }
 .btn.danger { background: rgba(217,79,69,.14); color: var(--red); border-color: rgba(217,79,69,.32); }
 .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+.btn.role.active { outline: 2px solid var(--accent); outline-offset: 1px; color: var(--accent-2); border-color: rgba(31,157,118,.5); }
+body.visitor .admin-only { display: none !important; }
+
+.big-code {
+  font-size: 28px; font-weight: 800; letter-spacing: 7px; text-align: center;
+  direction: ltr; padding: 14px; margin: 14px 0;
+  border: 1px dashed var(--line); border-radius: 10px; background: var(--bg-2);
+}
 
 .input, .select, textarea.input {
   width: 100%; background: var(--bg-2); color: var(--text);

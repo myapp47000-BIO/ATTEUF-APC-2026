@@ -2,6 +2,8 @@
 <html lang="ar" dir="rtl" data-theme="dark">
 <head>
   <meta charset="UTF-8">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self' file:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com file:; font-src 'self' data: https://fonts.gstatic.com file:; img-src 'self' data: blob: file:; connect-src 'self' file:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="منصة إدارية تفاعلية لإدارة انتخابات بلدية العطف 2026: البرامج التنموية، اللجان، الأفاق والتحديات، تشكيل المجلس، ومحاكاة النتائج وفق القانون الانتخابي.">
   <title>بلدية العطف | نظام إدارة الانتخابات المحلية 2026</title>
@@ -23,7 +25,7 @@
       </div>
 
       <div class="nav-label">القائمة الرئيسية</div>
-      <button class="nav-item active" data-page="dashboard"><span class="ico">🏠</span> لوحة القيادة</button>
+      <button class="nav-item active admin-only" data-page="dashboard"><span class="ico">🏠</span> لوحة القيادة</button>
       <button class="nav-item" data-page="programs"><span class="ico">🏗️</span> البرامج التنموية</button>
       <button class="nav-item" data-page="committees"><span class="ico">🧩</span> اللجان والمهام</button>
       <button class="nav-item" data-page="vision"><span class="ico">🧭</span> الأفاق والتحديات</button>
@@ -36,7 +38,7 @@
       <button class="nav-item" data-page="law"><span class="ico">⚖️</span> الإطار القانوني</button>
 
       <div class="nav-label">النظام</div>
-      <button class="nav-item" data-page="data"><span class="ico">⚙️</span> إدارة البيانات</button>
+      <button class="nav-item admin-only" data-page="data"><span class="ico">⚙️</span> إدارة البيانات</button>
 
       <div class="sidebar-foot">
         إصدار تجريبي 1.0 · البيانات قابلة للتعديل محلياً.<br>
@@ -51,10 +53,13 @@
         <div class="crumb" id="crumb">الرئيسية / <strong>لوحة القيادة</strong></div>
         <div class="topbar-spacer"></div>
         <span class="top-chip"><span class="dot warn"></span> الاقتراع: 28 نوفمبر 2026</span>
+        <button class="btn sm role" id="admin-btn" title="الدخول كأدمن">👤 الأدمن</button>
+        <button class="btn sm role" id="visitor-btn" title="وضع الزوار">👥 الزوار</button>
+        <button class="btn sm role admin-only" id="regen-code-btn" title="توليد رقم سري جديد">🔑 رقم جديد</button>
         <button class="icon-btn" id="theme-btn" title="تبديل المظهر" aria-label="تبديل المظهر">☾</button>
       </header>
 
-      <main class="page" id="page-dashboard"></main>
+      <main class="page admin-only" id="page-dashboard"></main>
       <main class="page" id="page-programs" hidden></main>
       <main class="page" id="page-committees" hidden></main>
       <main class="page" id="page-vision" hidden></main>
@@ -63,7 +68,7 @@
       <main class="page" id="page-calc" hidden></main>
       <main class="page" id="page-candidates" hidden></main>
       <main class="page" id="page-law" hidden></main>
-      <main class="page" id="page-data" hidden></main>
+      <main class="page admin-only" id="page-data" hidden></main>
     </div>
   </div>
 

@@ -1,0 +1,32 @@
+# صور المصدر المحلية (قد تحتوي بيانات شخصية للمرشحين) – لا ترفعها إلى Git
+*.jpg
+*.jpeg
+*.png
+*.webp
+!assets/
+!assets/**
+
+# تصديرات البيانات والنسخ الاحتياطية المحلية
+*.export.json
+*.backup.json
+*backup*.json
+*.bak
+*.old
+*.orig
+
+# ملفات مؤقتة وسجلات
+*.log
+*.tmp
+*.temp
+*~
+*.swp
+
+# بيئات التطوير
+.vscode/
+.idea/
+node_modules/
+
+# ملفات نظام التشغيل
+.DS_Store
+Thumbs.db
+desktop.ini
